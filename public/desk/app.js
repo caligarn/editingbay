@@ -7,7 +7,7 @@ const BRANDS=[
     "id": "mc",
     "name": "Machine Cinema",
     "mark": "MC",
-    "logo": "https://www.machinecinema.ai/icon.svg",
+    "logo": "brand/machine-cinema-mark-white.svg",
     "links": [
       [
         "YouTube",
@@ -43,6 +43,7 @@ const BRANDS=[
     "id": "fd",
     "name": "Fantastic Day",
     "mark": "FD",
+    "logo": "brand/fantastic-day-icon.svg",
     "links": [
       [
         "LinkedIn",
@@ -58,6 +59,7 @@ const BRANDS=[
     "id": "personal",
     "name": "Minh / personal",
     "mark": "MD",
+    "logo": "https://minhdo.com/assets/Minh-Do-Portrait.jpg",
     "links": [
       [
         "YouTube",
@@ -112,16 +114,16 @@ function render(){
  $('brandnav').replaceChildren(...[{id:'all',name:'All channels',mark:'All'},...BRANDS].map(b=>{const n=e('button',brandFilter===b.id?'active':'');n.setAttribute('aria-pressed',String(brandFilter===b.id));n.append(e('span','',b.name),e('small','',b.id==='all'?projects.length:projects.filter(p=>brandOf(p).id===b.id).length));n.onclick=()=>{brandFilter=b.id;render()};return n}));
  const visible=BRANDS.filter(b=>brandFilter==='all'||b.id===brandFilter);let count=0;
  $('grid').replaceChildren(...visible.map(b=>{const rows=list.filter(p=>brandOf(p).id===b.id);count+=rows.length;const all=projects.filter(p=>brandOf(p).id===b.id),sec=e('section','channel-section');sec.id='channel-'+b.id;
- const head=e('div','channel-head'),identity=e('div','channel-identity'),mark=e('span','channel-mark',b.mark);if(b.logo){const im=e('img');im.src=b.logo;im.alt='';im.referrerPolicy='no-referrer';im.onload=()=>{mark.replaceChildren(im)};im.onerror=()=>{};}identity.append(mark);const txt=e('div');txt.append(e('h2','',b.name),e('p','',all.length+' projects · '+all.filter(p=>!['Parked','Published'].includes(p.status)).length+' active · '+all.filter(queue).length+' review / ready · '+all.filter(p=>p.status==='Published').length+' published'));identity.append(txt);head.append(identity);
+ const head=e('div','channel-head'),identity=e('div','channel-identity'),mark=e('span','channel-mark',b.mark);if(b.logo){const im=e('img');im.alt='';im.referrerPolicy='no-referrer';im.onload=()=>{mark.replaceChildren(im)};im.onerror=()=>{};im.src=b.logo;}identity.append(mark);const txt=e('div');txt.append(e('h2','',b.name),e('p','',all.length+' projects · '+all.filter(p=>!['Parked','Published'].includes(p.status)).length+' active · '+all.filter(queue).length+' review / ready · '+all.filter(p=>p.status==='Published').length+' published'));identity.append(txt);head.append(identity);
  const socials=e('div','social-links');for(const [label,url] of b.links){const link=e('a','social-link',label+' ↗');link.href=url;link.target='_blank';link.rel='noopener noreferrer';socials.append(link)}if(!b.links.length)socials.append(e('span','note','No verified public accounts'));head.append(socials);sec.append(head);
  const pending=rows.filter(queue),other=rows.filter(p=>!queue(p));if(pending.length){sec.append(e('h3','queue-title','Publishing queue · '+pending.length));const wrap=e('div','project-grid');wrap.append(...pending.map(card));sec.append(wrap)}if(other.length){sec.append(e('h3','queue-title','Other projects · '+other.length));const wrap=e('div','project-grid');wrap.append(...other.map(card));sec.append(wrap)}if(!rows.length)sec.append(e('p','note','No matching projects in this channel.'));return sec}));
  $('empty').hidden=count>0;
 }
 function card(p){
- const a=e('article','card');a.tabIndex=0;a.setAttribute('role','button');a.setAttribute('aria-label','Open '+p.title);a.onclick=()=>detail(p);a.onkeydown=x=>{if(x.key==='Enter'||x.key===' '){x.preventDefault();detail(p)}};
+ const a=e('article','card');a.dataset.status=String(p.status||'Concept').toLowerCase().replaceAll(' ','-');a.tabIndex=0;a.setAttribute('role','button');a.setAttribute('aria-label','Open '+p.title);a.onclick=()=>detail(p);a.onkeydown=x=>{if(x.key==='Enter'||x.key===' '){x.preventDefault();detail(p)}};
  const th=e('div','thumb');th.dataset.art=p.category==='Original films'?'original':p.category==='Studio & social'?'studio':'post';
- if(safeImg(p.thumbnail)){const im=e('img');im.src=p.thumbnail;im.alt=p.title+' reference';im.onerror=()=>{im.remove();lab.textContent='NO VERIFIED THUMBNAIL'};th.append(im)}
- const lab=e('span','thumb-label',p.thumbnail?(p.thumbLabel||'REFERENCE'):'NO VERIFIED THUMBNAIL');th.append(lab,e('span','status',p.status||'Concept'));
+ if(safeImg(p.thumbnail)){const im=e('img');im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.alt=p.title+' reference';im.onerror=()=>{im.remove();lab.textContent='FRAME PENDING';th.classList.remove('has-frame')};im.onload=()=>th.classList.add('has-frame');im.src=p.thumbnail;th.append(im)}
+ const lab=e('span','thumb-label',p.thumbnail?(p.thumbLabel||'REFERENCE'):'FRAME PENDING');th.append(lab,e('span','status',p.status||'Concept'));
  const bd=e('div','cardbody');bd.append(e('div','cat',p.category),e('h3','',p.title));const tags=e('div','platform-tags');for(const s of String(p.platforms||'').split(',').map(x=>x.trim()).filter(Boolean))tags.append(e('span','platform-tag',s));if(tags.childNodes.length)bd.append(tags);bd.append(e('p','next',p.next||'Next action not specified'));
  const b=e('div','bar');const i=e('i');i.style.width=frac(p)+'%';b.append(i);bd.append(b);const r=e('div','readiness');r.append(e('span','',`${(p.gates||[]).filter(Boolean).length}/9 gates`),e('span','badge',frac(p)+'%'));bd.append(r,e('div','meta',p.updated?'Evidence · '+p.updated:'No dated evidence'));a.append(th,bd);return a;
 }
@@ -139,5 +141,5 @@ function detail(p){
 $('search').oninput=x=>{q=x.target.value.toLowerCase();render()};$('sort').onchange=x=>{sort=x.target.value;render()};
 $('new').onclick=()=>detail({category:'Original films',status:'Concept',channel:brandFilter==='all'?'unassigned':brandFilter,gates:Array(9).fill(false)});
 $('export').onclick=()=>{const a=e('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,projects},null,2)],{type:'application/json'}));a.download='editingbay-slate.json';a.click();URL.revokeObjectURL(a.href)};
-$('import').onclick=()=>$('importdialog').showModal();$('confirmimport').onclick=()=>{try{const o=JSON.parse($('paste').value);if(o&&Array.isArray(o.channelAssignments)){const rows=o.channelAssignments;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!BRANDS.some(b=>b.id===r.channel)||(r.platforms!==undefined&&typeof r.platforms!=='string')))throw Error('Invalid channel assignments');const m=new Map(rows.map(r=>[r.id,r]));projects=projects.map(p=>{const r=m.get(p.id);return r?{...p,channel:r.channel,...(r.platforms===undefined?{}:{platforms:r.platforms})}:p});save();$('importstatus').textContent='Updated '+rows.length+' channel assignments';$('importdialog').close();return}const rows=Array.isArray(o)?o:o.projects;if(!Array.isArray(rows)||rows.some(p=>!p.id||typeof p.id!=='string'||!p.title||typeof p.title!=='string'||(p.gates&&!Array.isArray(p.gates))||!cats.includes(p.category)||!STATUSES.includes(p.status)))throw Error('Invalid project records');const m=new Map(projects.map(p=>[p.id,p]));for(const p of rows)m.set(p.id,{...m.get(p.id),...p,gates:Array.from({length:9},(_,i)=>!!p.gates?.[i])});projects=[...m.values()];save();$('importstatus').textContent='Imported '+rows.length+' projects';$('importdialog').close()}catch(err){$('importstatus').textContent='Could not import: '+err.message}};
+$('import').onclick=()=>$('importdialog').showModal();$('confirmimport').onclick=()=>{try{const o=JSON.parse($('paste').value);if(o&&Array.isArray(o.channelAssignments)){const rows=o.channelAssignments;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!BRANDS.some(b=>b.id===r.channel)||(r.platforms!==undefined&&typeof r.platforms!=='string')))throw Error('Invalid channel assignments');const m=new Map(rows.map(r=>[r.id,r]));projects=projects.map(p=>{const r=m.get(p.id);return r?{...p,channel:r.channel,...(r.platforms===undefined?{}:{platforms:r.platforms})}:p});save();$('importstatus').textContent='Updated '+rows.length+' channel assignments';$('importdialog').close();return}if(o&&Array.isArray(o.thumbnails)){const rows=o.thumbnails;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!safeImg(r.thumbnail)||r.thumbnail.length>250000||(r.thumbLabel!==undefined&&(typeof r.thumbLabel!=='string'||r.thumbLabel.length>120))))throw Error('Invalid thumbnail records');const m=new Map(rows.map(r=>[r.id,r]));const next=projects.map(p=>{const r=m.get(p.id);return r?{...p,thumbnail:r.thumbnail,...(r.thumbLabel===undefined?{}:{thumbLabel:r.thumbLabel})}:p});localStorage.setItem(KEY,JSON.stringify(next));projects=next;render();$('importstatus').textContent='Updated '+rows.length+' thumbnails';$('importdialog').close();return}const rows=Array.isArray(o)?o:o.projects;if(!Array.isArray(rows)||rows.some(p=>!p.id||typeof p.id!=='string'||!p.title||typeof p.title!=='string'||(p.gates&&!Array.isArray(p.gates))||!cats.includes(p.category)||!STATUSES.includes(p.status)))throw Error('Invalid project records');const m=new Map(projects.map(p=>[p.id,p]));for(const p of rows)m.set(p.id,{...m.get(p.id),...p,gates:Array.from({length:9},(_,i)=>!!p.gates?.[i])});projects=[...m.values()];save();$('importstatus').textContent='Imported '+rows.length+' projects';$('importdialog').close()}catch(err){$('importstatus').textContent='Could not import: '+err.message}};
 render();
