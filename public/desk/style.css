@@ -25,3 +25,12 @@
 dialog[open]{animation:desk-detail-in .22s ease-out}@keyframes desk-detail-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}.frame-choice:hover,.frame-choice:focus-visible{border-color:#e9a75d}
 @media(max-width:650px){.title-slate{padding:15% 10%;gap:4px}.slate-title{font-size:13px;-webkit-line-clamp:3}.slate-kicker,.slate-footer{font-size:6px}.thumb-label{max-width:92%;font-size:7px}}
 @media(prefers-reduced-motion:reduce){.card,.card .thumb img,.thumb-play,.frame-choice,dialog[open],.card .bar i{transition:none!important;animation:none!important}.card:hover{transform:none}.card:hover .thumb img{transform:none}}
+
+/* Persistent modal exit: accessible, sticky, generous touch targets. */
+#detail{padding:0;max-height:88dvh;overscroll-behavior:contain;scrollbar-gutter:stable}
+#detailbody{padding:0 26px 26px}
+.detail-toolbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#141921f5;backdrop-filter:blur(12px);border-bottom:1px solid #343e4c;margin-bottom:14px;box-shadow:0 4px 16px #0005}
+.detail-toolbar>span{font:700 10px/1.2 ui-monospace,SFMono-Regular,monospace;color:#b5becd;letter-spacing:.12em}
+#detail-close{float:none;display:flex;gap:8px;align-items:center;justify-content:center;min-width:88px;min-height:44px;padding:7px 12px;font:650 14px/1 Inter,-apple-system,sans-serif;color:#f4e8dc;background:#242b36;border:1px solid #596577;border-radius:7px}
+#detail-close span{font-size:25px;line-height:.8}#detail-close:hover{background:#384355;border-color:#e9a75d}#detail-close:focus-visible{outline:2px solid #efae67;outline-offset:2px}
+@media(max-width:650px){#detail{max-width:96vw;max-height:94dvh}#detailbody{padding:0 14px 18px}.detail-toolbar{padding:8px 10px;margin-bottom:10px}}
