@@ -1,0 +1,11 @@
+// Staged owner-only Auth.js config. Requires explicit configuration; never infer identity from headers.
+import {Auth} from '@auth/core';
+const issuer='https://vercel.com';
+export function configuration(env=process.env){const mode=env.EDITINGBAY_SYNC_MODE;
+ if(!['canary','live'].includes(mode)||env.VERCEL_ENV!=='production'||typeof env.EDITINGBAY_OWNER_SUB!=='string'||!env.EDITINGBAY_OWNER_SUB||typeof env.AUTH_SECRET!=='string'||env.AUTH_SECRET.length<32||!env.VERCEL_APP_CLIENT_ID||!env.VERCEL_APP_CLIENT_SECRET||!env.EDITINGBAY_ORIGIN)return null;
+ let origin;try{origin=new URL(env.EDITINGBAY_ORIGIN);if(origin.protocol!=='https:'||origin.origin!==env.EDITINGBAY_ORIGIN)return null}catch{return null}
+ const owner=env.EDITINGBAY_OWNER_SUB;
+ return {mode,owner,origin:origin.origin,config:{basePath:'/api/auth',secret:env.AUTH_SECRET,trustHost:true,useSecureCookies:true,session:{strategy:'jwt',maxAge:86400},providers:[{id:'vercel',name:'Vercel',type:'oidc',issuer,clientId:env.VERCEL_APP_CLIENT_ID,clientSecret:env.VERCEL_APP_CLIENT_SECRET,authorization:{params:{scope:'openid'}},checks:['pkce','state','nonce'],profile(profile){return {id:profile.sub,name:'Owner'}}}],callbacks:{signIn({profile}){return typeof profile?.sub==='string'&&profile.sub===owner},jwt({token,profile,account}){if(account){if(profile?.sub!==owner)return null;token.ownerSubject=profile.sub}return token},session({session,token}){if(token.ownerSubject!==owner)return {...session,user:undefined};return {...session,user:{id:token.ownerSubject,name:'Owner'}}},redirect({url,baseUrl}){try{const u=new URL(url,baseUrl);if(u.origin===origin.origin&&u.pathname.startsWith('/desk/'))return u.href}catch{}return origin.origin+'/desk/'}}}}
+}
+export function authRoute(req){const settings=configuration();if(!settings||new URL(req.url).origin!==settings.origin)return new Response('Private sync unavailable',{status:503,headers:{'Cache-Control':'no-store'}});return Auth(req,settings.config)}
+export async function authenticatedOwner(req,settings){const sessionRequest=new Request(settings.origin+'/api/auth/session',{headers:{cookie:req.headers.get('cookie')||''}});const response=await Auth(sessionRequest,settings.config);if(!response.ok)return null;const session=await response.json();return typeof session?.user?.id==='string'?session.user.id:null}
