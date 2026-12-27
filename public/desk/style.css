@@ -36,4 +36,9 @@ dialog[open]{animation:desk-detail-in .22s ease-out}@keyframes desk-detail-in{fr
 @media(max-width:650px){#detail{max-width:96vw;max-height:94dvh}#detailbody{padding:0 14px 18px}.detail-toolbar{padding:8px 10px;margin-bottom:10px}}
 
 /* Project glyphs come only from existing local category/series metadata. */
-.project-glyph{display:inline-block;margin-right:.36em;font-size:.92em;line-height:1;vertical-align:baseline}.brand .icon{padding:0;overflow:hidden}.brand .icon img{display:block;width:100%;height:100%;object-fit:contain}
+.project-glyph{display:inline-block;margin-right:.36em;font-size:.92em;line-height:1;vertical-align:baseline}.brand .icon{display:block;flex:0 0 32px;width:32px;height:32px;min-width:32px;min-height:32px;max-width:32px;max-height:32px;padding:0;overflow:hidden;background:transparent;box-shadow:none;border-radius:7px}.brand .icon img{display:block;width:32px;height:32px;max-width:32px;max-height:32px;object-fit:contain;flex:none}
+
+/* Decision-first popup: existing fields remain in an optional editor. */
+.decision-summary{display:block;margin:10px 0 16px;padding:12px 14px;background:#1c2632;border:1px solid #405269;border-left:4px solid #efab64;border-radius:7px;line-height:1.55;font-size:15px;color:#eef2f6}
+.decision-date{font-weight:800;color:#f6c58d}.decision-next{font-weight:600;color:#edf2f8}.project-settings{border-top:1px solid #3c4857;margin-top:15px;padding:0 0 8px}.project-settings>summary{cursor:pointer;padding:13px 4px;font-weight:700;color:#bfccd9;outline-offset:4px}.project-settings>summary:hover{color:#efc38e}.project-settings>summary:focus-visible{outline:2px solid #efae67}.project-settings-fields{padding:3px 0 8px}
+@media(max-width:650px){.decision-summary{font-size:14px;padding:10px 11px;margin:8px 0 13px}}
