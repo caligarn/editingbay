@@ -1,0 +1,12 @@
+{
+  "name": "editingbay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:sync": "node --test tests/sync.test.mjs"
+  },
+  "dependencies": {
+    "@auth/core": "0.41.3",
+    "@vercel/blob": "3.0.1"
+  }
+}
