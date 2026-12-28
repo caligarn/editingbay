@@ -48,3 +48,12 @@ dialog[open]{animation:desk-detail-in .22s ease-out}@keyframes desk-detail-in{fr
 .slack-links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}.slack-link{background:#312239;border-color:#8e6a9d;color:#f1dcff;font-weight:750}
 .project-settings-fields[hidden]{display:none!important}.edit-toggle{min-height:44px;margin:7px 0;color:#d2dce7;border:1px solid #4b5b6c;background:#202a36;padding:8px 13px;border-radius:7px;font-weight:650}.edit-toggle[aria-expanded=true]{color:#f1c48f}.edit-toggle:focus-visible{outline:2px solid #efae67;outline-offset:3px}
 @media(max-width:650px){.series-logo{width:56px;height:72px;max-width:56px;max-height:72px;flex-basis:56px;padding:3px}}
+
+.video-folder{display:inline-flex;align-items:center;min-height:40px;padding:9px 13px;max-width:100%;font-size:13px;font-weight:650;border:1px dashed #526174;border-radius:6px;background:#19212c;color:#c6d4e4}
+a.video-folder{border:1px solid #476957;background:#172b26;color:#b4ebd0}
+.video-folder:hover,.video-folder:focus-visible{border-color:var(--accent);color:#ffd19a}
+.series-move{width:min(440px,94vw);overflow-wrap:anywhere}
+.series-move h2{margin:6px 0 18px}
+.move-choice{border-top:1px solid #384351;padding:16px 0}
+.move-choice p{margin:5px 0 12px;font-size:13px}
+.move-choice button{max-width:100%;white-space:normal}
