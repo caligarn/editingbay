@@ -244,38 +244,105 @@ $('import').onclick=()=>$('importdialog').showModal();$('localfile').onchange=as
 if(typeof window!=='undefined')window.addEventListener('storage',event=>{if(event.key!==KEY||!event.newValue)return;try{const fresh=JSON.parse(event.newValue);if(Array.isArray(fresh)){projects=fresh;render()}}catch{}});
 render();
 
-// A desk link can suggest a move without putting private slate data in the deployment.
-// The fragment stays in this browser. Only the explicit move button changes a project.
-function offerSeriesMove(){
- const params=new URLSearchParams(location.hash.slice(1));
- const search=params.get('move')?.trim(),requested=params.get('series')?.trim();
- if(!search||!requested||search.length>120||requested.length>120)return;
- if(document.querySelector('dialog[open]'))return;
- const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
- const words=normalize(search).split(' ');
- const key=normalize(requested).replaceAll(' ','');
- if(!key||!words[0])return;
+// Move links keep the search in the fragment. Opening one never writes to the slate.
+function moveText(value){
+ return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+
+function finishMove(modal,selected,changes,area='all'){
+ const error=modal.querySelector('[role=alert]');
+ if(selected.some(p=>!projects.includes(p))){
+  error.textContent='The slate changed. Reload to review the current projects.';
+  return;
+ }
+ if(changes){
+  const targets=new Set(selected);
+  const next=projects.map(p=>targets.has(p)?{...p,...changes}:p);
+  try{
+   localStorage.setItem(KEY,JSON.stringify(next));
+  }catch{
+   error.textContent='Could not save the move. Check browser storage and try again.';
+   return;
+  }
+  projects=next;
+ }
+ modal.close();
+ brandFilter='mc';areaFilter=area;filter='All';stageFilter='All stages';q='';
+ $('search').value='';$('stage-filter').value=stageFilter;
+ for(const p of selected)collapsedSeries.delete('mc|'+seriesKey(changes?.series?changes:p));
+ render();
+ const first=[...$('grid').querySelectorAll('.title-button')].find(btn=>btn.dataset.projectId===selected[0].id);
+ first?.focus({preventScroll:true});
+ first?.closest('.card').scrollIntoView({block:'center'});
+}
+
+function channelChoices(modal,search){
+ const phrase=moveText(search);
+ const compact=phrase.replaceAll(' ','');
+ const matches=value=>{
+  const text=moveText(value);
+  return (' '+text+' ').includes(' '+phrase+' ')||text.split(' ').includes(compact);
+ };
+ const selected=new Set();
+ const list=e('div','move-list');
+ const button=e('button','primary');
+ const update=()=>{
+  button.disabled=!selected.size;
+  button.textContent='Move '+selected.size+' to Machine Cinema';
+ };
+ const rows=projects.map(p=>{
+  const label=e('label','move-check'),check=e('input');
+  const matched=matches(p.title)||matches(seriesName(p));
+  check.type='checkbox';
+  check.disabled=p.channel==='mc';
+  check.checked=matched&&!check.disabled;
+  if(check.checked)selected.add(p);
+  check.onchange=()=>{
+   if(check.checked)selected.add(p);else selected.delete(p);
+   update();
+  };
+  const description=e('span');
+  description.append(e('strong','',p.title),e('small','',[
+   check.disabled?'Already in Machine Cinema':brandOf(p).name,seriesName(p),p.status
+  ].filter(Boolean).join(' · ')));
+  label.append(check,description);
+  return {label,matched};
+ });
+ const results=rows.filter(r=>r.matched);
+ const message=e('p','','Review the selected projects. Only the publishing channel will change.');
+ if(!results.length)message.textContent='No matching title or series. Select the projects to move.';
+ else if(!selected.size)message.textContent='All matching projects are already in Machine Cinema.';
+ list.append(...(results.length?results:rows).map(r=>r.label));
+ modal.append(message,list);
+ if(results.length&&results.length<rows.length){
+  const more=e('button','show-more','Show other projects');
+  more.onclick=()=>{
+   list.append(...rows.filter(r=>!r.matched).map(r=>r.label));
+   more.remove();
+  };
+  modal.append(more);
+ }
+ update();
+ button.onclick=()=>finishMove(modal,[...selected],{channel:'mc'});
+ modal.append(button);
+}
+
+function seriesChoices(modal,search,series,icon){
+ const words=moveText(search).split(' ');
  const matches=projects.filter(p=>{
-  const title=normalize(p.title).split(' ');
+  const title=moveText(p.title).split(' ');
   return words.every(word=>title.includes(word));
  });
- const destination=projects.find(p=>p.channel==='mc'&&p.area==='shows'&&normalize(seriesName(p)).replaceAll(' ','')===key);
- const series=destination?seriesName(destination):requested;
- const modal=e('dialog','series-move');
- modal.setAttribute('aria-labelledby','move-title');
- const heading=e('h2','',series);
- heading.id='move-title';
- modal.append(e('p','eyebrow','Machine Cinema / Shows & Series'),heading);
- const cancel=e('button','',matches.length?'Cancel':'Close');
- cancel.onclick=()=>modal.close();
- modal.onclose=()=>{
-  modal.remove();
-  history.replaceState(null,'',location.pathname+location.search);
- };
  const choices=e('div');
- if(!projects.length){
-  modal.append(e('p','','Open this link in the browser where you saved your EditingBay projects.'));
- }else if(!matches.length){
+ function addChoice(p){
+  const row=e('div','move-choice');
+  row.append(e('strong','',p.title),e('p','', [brandOf(p).name,seriesName(p),p.status].filter(Boolean).join(' · ')));
+  const already=p.channel==='mc'&&p.area==='shows'&&seriesKey(p)===series.toLowerCase();
+  const move=e('button','primary',already?'Show in '+series:'Move to '+series);
+  move.onclick=()=>finishMove(modal,[p],already?null:{channel:'mc',area:'shows',series,seriesIcon:icon},'shows');
+  row.append(move);choices.append(row);
+ }
+ if(!matches.length){
   const label=e('label','field','No title matches “'+search+'”. Choose a project to move.');
   const select=e('select');
   select.append(new Option('Select project…',''));
@@ -287,40 +354,44 @@ function offerSeriesMove(){
   label.append(select);
   modal.append(label);
  }
- function addChoice(p){
-  const row=e('div','move-choice');
-  row.append(e('strong','',p.title),e('p','', [brandOf(p).name,seriesName(p),p.status].filter(Boolean).join(' · ')));
-  const already=p.channel==='mc'&&p.area==='shows'&&seriesKey(p)===series.toLowerCase();
-  const move=e('button','primary',already?'Show in '+series:'Move to '+series);
-  move.onclick=()=>{
-   if(!projects.includes(p)){
-    row.replaceChildren(e('p','','This slate changed. Reload before moving this project.'));
-    return;
-   }
-   if(!already){
-    const moved={...p,channel:'mc',area:'shows',series,seriesIcon:destination?.seriesIcon||''};
-    const next=projects.map(item=>item===p?moved:item);
-    try{localStorage.setItem(KEY,JSON.stringify(next))}catch{
-     row.append(e('p','','Could not save the move. Check browser storage and try again.'));
-     return;
-    }
-    projects=next;
-   }
-   modal.close();
-   brandFilter='mc';areaFilter='shows';filter='All';stageFilter='All stages';q='';
-   $('search').value='';$('stage-filter').value=stageFilter;
-   collapsedSeries.delete('mc|'+series.toLowerCase());
-   render();
-   const cardButton=[...$('grid').querySelectorAll('.series-group .title-button')].find(btn=>btn.dataset.projectId===p.id);
-   cardButton?.focus({preventScroll:true});
-   cardButton?.closest('.card').scrollIntoView({block:'center'});
-  };
-  row.append(move);choices.append(row);
- }
  matches.forEach(addChoice);
- modal.append(choices,cancel);
+ modal.append(choices);
+}
+
+function offerMove(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const search=params.get('move')?.trim(),requested=params.get('series')?.trim();
+ const channelOnly=params.get('channel')==='mc'&&!requested;
+ if(!search||search.length>120||!moveText(search))return;
+ if(!channelOnly&&(!requested||requested.length>120||!moveText(requested)))return;
+ if(document.querySelector('dialog[open]'))return;
+ const modal=e('dialog','series-move');
+ modal.setAttribute('aria-labelledby','move-title');
+ const heading=e('h2','',search);
+ heading.id='move-title';
+ modal.append(e('p','eyebrow',channelOnly?'Move to Machine Cinema':'Machine Cinema / Shows & Series'),heading);
+ const cancel=e('button','',projects.length?'Cancel':'Close');
+ cancel.onclick=()=>modal.close();
+ modal.onclose=()=>{
+  modal.remove();
+  history.replaceState(null,'',location.pathname+location.search);
+ };
+ if(!projects.length){
+  modal.append(e('p','','Open this link in the browser where you saved your EditingBay projects.'));
+ }else if(channelOnly){
+  channelChoices(modal,search);
+ }else{
+  const key=moveText(requested).replaceAll(' ','');
+  const destination=projects.find(p=>p.channel==='mc'&&p.area==='shows'&&moveText(seriesName(p)).replaceAll(' ','')===key);
+  const series=destination?seriesName(destination):requested;
+  heading.textContent=series;
+  seriesChoices(modal,search,series,destination?.seriesIcon||'');
+ }
+ const error=e('p','move-error');
+ error.setAttribute('role','alert');
+ modal.append(cancel,error);
  document.body.append(modal);
  modal.showModal();
 }
-window.addEventListener('hashchange',offerSeriesMove);
-offerSeriesMove();
+window.addEventListener('hashchange',offerMove);
+offerMove();
