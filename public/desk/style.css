@@ -57,3 +57,13 @@ a.video-folder{border:1px solid #476957;background:#172b26;color:#b4ebd0}
 .move-choice{border-top:1px solid #384351;padding:16px 0}
 .move-choice p{margin:5px 0 12px;font-size:13px}
 .move-choice button{max-width:100%;white-space:normal}
+.move-list{max-height:40dvh;overflow:auto;margin:0 0 14px}
+.move-check{display:flex;gap:12px;align-items:center;cursor:pointer;padding:13px 4px;border-top:1px solid #384351}
+.move-check input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.move-check small{display:block;color:#a7b2be;margin-top:5px}
+.move-check:has(:disabled){cursor:default;color:#a7b2be}
+.series-move>.primary{margin:0 8px 8px 0}
+.series-move>.primary:disabled{opacity:.5;cursor:default}
+.series-move>.show-more{display:block;font-size:12px;margin:0 0 18px}
+.move-error{color:#ffb3a9}
+.move-error:empty{display:none}
