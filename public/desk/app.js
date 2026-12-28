@@ -276,7 +276,8 @@ function finishMove(modal,selected,changes,area='all'){
  first?.closest('.card').scrollIntoView({block:'center'});
 }
 
-function channelChoices(modal,search){
+function channelChoices(modal,search,area){
+ const destination=area?.name||'Machine Cinema';
  const phrase=moveText(search);
  const compact=phrase.replaceAll(' ','');
  const matches=value=>{
@@ -288,13 +289,13 @@ function channelChoices(modal,search){
  const button=e('button','primary');
  const update=()=>{
   button.disabled=!selected.size;
-  button.textContent='Move '+selected.size+' to Machine Cinema';
+  button.textContent='Move '+selected.size+' to '+destination;
  };
  const rows=projects.map(p=>{
   const label=e('label','move-check'),check=e('input');
   const matched=matches(p.title)||matches(seriesName(p));
   check.type='checkbox';
-  check.disabled=p.channel==='mc';
+  check.disabled=p.channel==='mc'&&(!area||areaOf(p).id===area.id);
   check.checked=matched&&!check.disabled;
   if(check.checked)selected.add(p);
   check.onchange=()=>{
@@ -303,15 +304,18 @@ function channelChoices(modal,search){
   };
   const description=e('span');
   description.append(e('strong','',p.title),e('small','',[
-   check.disabled?'Already in Machine Cinema':brandOf(p).name,seriesName(p),p.status
+   check.disabled?'Already in '+destination:brandOf(p).name,
+   area&&!check.disabled&&p.channel==='mc'?areaOf(p).name:'',seriesName(p),p.status
   ].filter(Boolean).join(' · ')));
   label.append(check,description);
   return {label,matched};
  });
  const results=rows.filter(r=>r.matched);
- const message=e('p','','Review the selected projects. Only the publishing channel will change.');
+ const message=e('p','',area?
+  'Move the selected projects to '+destination+' and keep their current series.':
+  'Review the selected projects. Only the publishing channel will change.');
  if(!results.length)message.textContent='No matching title or series. Select the projects to move.';
- else if(!selected.size)message.textContent='All matching projects are already in Machine Cinema.';
+ else if(!selected.size)message.textContent='All matching projects are already in '+destination+'.';
  list.append(...(results.length?results:rows).map(r=>r.label));
  modal.append(message,list);
  if(results.length&&results.length<rows.length){
@@ -323,7 +327,8 @@ function channelChoices(modal,search){
   modal.append(more);
  }
  update();
- button.onclick=()=>finishMove(modal,[...selected],{channel:'mc'});
+ const changes=area?{channel:'mc',area:area.id}:{channel:'mc'};
+ button.onclick=()=>finishMove(modal,[...selected],changes,area?.id);
  modal.append(button);
 }
 
@@ -361,15 +366,17 @@ function seriesChoices(modal,search,series,icon){
 function offerMove(){
  const params=new URLSearchParams(location.hash.slice(1));
  const search=params.get('move')?.trim(),requested=params.get('series')?.trim();
- const channelOnly=params.get('channel')==='mc'&&!requested;
+ const batch=params.get('channel')==='mc'&&!requested;
+ const area=MC_AREAS.find(item=>item.id===params.get('area'));
+ if(params.has('area')&&(!batch||!area))return;
  if(!search||search.length>120||!moveText(search))return;
- if(!channelOnly&&(!requested||requested.length>120||!moveText(requested)))return;
+ if(!batch&&(!requested||requested.length>120||!moveText(requested)))return;
  if(document.querySelector('dialog[open]'))return;
  const modal=e('dialog','series-move');
  modal.setAttribute('aria-labelledby','move-title');
  const heading=e('h2','',search);
  heading.id='move-title';
- modal.append(e('p','eyebrow',channelOnly?'Move to Machine Cinema':'Machine Cinema / Shows & Series'),heading);
+ modal.append(e('p','eyebrow',batch?'Move to Machine Cinema':'Machine Cinema / Shows & Series'),heading);
  const cancel=e('button','',projects.length?'Cancel':'Close');
  cancel.onclick=()=>modal.close();
  modal.onclose=()=>{
@@ -378,8 +385,8 @@ function offerMove(){
  };
  if(!projects.length){
   modal.append(e('p','','Open this link in the browser where you saved your EditingBay projects.'));
- }else if(channelOnly){
-  channelChoices(modal,search);
+ }else if(batch){
+  channelChoices(modal,search,area);
  }else{
   const key=moveText(requested).replaceAll(' ','');
   const destination=projects.find(p=>p.channel==='mc'&&p.area==='shows'&&moveText(seriesName(p)).replaceAll(' ','')===key);
