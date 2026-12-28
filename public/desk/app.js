@@ -150,9 +150,35 @@ function preferredLink(rows,kind){const candidates=rows.filter(l=>l.kind===kind)
 function chooseLink(p,kinds){const rows=projectLinks(p);for(const kind of kinds){const l=preferredLink(rows,kind);if(l)return l}}
 function anchorFor(link,text){const a=e('a','project-link',text||LINK_TEXT[link.kind]||'🔗 Open reference');a.href=safeURL(link.url);a.target='_blank';a.rel='noopener noreferrer';a.title=link.label||text||'Source link';a.setAttribute('aria-label',(text||LINK_TEXT[link.kind]||'Open reference')+(link.label?' · '+link.label:''));return a}
 function isSlackThread(link){try{const u=new URL(link.url);return u.protocol==='https:'&&u.hostname.endsWith('.slack.com')&&u.pathname.split('/').length===4&&u.pathname.startsWith('/archives/')&&/^p[0-9]+$/.test(u.pathname.split('/')[3])}catch{return false}}
-function quickLinks(p){const wrap=e('div','quick-links');const rows=projectLinks(p);for(const kind of ['review','published','footage','folder']){const l=preferredLink(rows,kind);if(l)wrap.append(anchorFor(l))}if(!wrap.childNodes.length){const l=rows.find(x=>x.kind==='reference'&&!isSlackThread(x));if(l)wrap.append(anchorFor(l))}return wrap}
+function driveFolderURL(value){
+ if(typeof value!=='string'||!safeURL(value))return null;
+ const u=new URL(value);
+ if(u.origin!=='https://drive.google.com'||u.username||u.password)return null;
+ return /^\/(?:drive\/(?:u\/\d+\/)?)?folders\/[\w-]+\/?$/.test(u.pathname)?u.href:null;
+}
+function videoFolder(p,rows){
+ const url=driveFolderURL(p.driveFolderUrl);
+ if(url)return {url,kind:'folder',label:'Latest video files'};
+ // Assignment imports append links. Prefer a designated current folder to an older source directory.
+ const folders=rows.filter(l=>driveFolderURL(l.url)&&!/\b(archive|archived|obsolete|outdated|superseded|older versions)\b/i.test(l.label)).reverse();
+ return folders.find(l=>/\b(latest|current)\b/i.test(l.label))||
+        folders.find(l=>l.kind==='folder'&&l.explicitKind)||folders[0];
+}
+function quickLinks(p,shownFolder){
+ const wrap=e('div','quick-links');
+ const rows=projectLinks(p).filter(l=>!shownFolder||safeURL(l.url)!==safeURL(shownFolder.url));
+ for(const kind of ['review','published','footage','folder']){
+  const l=preferredLink(rows,kind);
+  if(l)wrap.append(anchorFor(l));
+ }
+ if(!wrap.childNodes.length){
+  const l=rows.find(x=>x.kind==='reference'&&!isSlackThread(x));
+  if(l)wrap.append(anchorFor(l));
+ }
+ return wrap;
+}
 function usableFrames(p){const seen=new Set([p.thumbnail]);return (Array.isArray(p.frames)?p.frames:[]).filter(f=>f&&safeImg(f.url)&&!seen.has(f.url)&&seen.add(f.url))}
-function detailMedia(p){const media=e('section','detail-media');const hero=e('div','detail-hero'),cap=e('div','detail-caption');const show=(url,label)=>{hero.replaceChildren();hero.classList.remove('has-frame');hero.append(titleSlate(p));const text=e('span','detail-frame-fallback','TITLE CARD · NO VERIFIED FRAME');if(safeImg(url)){const im=e('img');im.alt=p.title+' reference';im.referrerPolicy='no-referrer';im.onload=()=>{text.hidden=true;hero.classList.add('has-frame')};im.onerror=()=>{im.remove();text.hidden=false;hero.classList.remove('has-frame')};im.src=url;hero.append(im)}hero.append(text);cap.textContent=label||'Title card — no verified footage frame'};show(p.thumbnail,p.thumbnail?(p.thumbLabel||'Reference frame'):'Title card — no verified footage frame');media.append(hero,cap);const actions=quickLinks(p);if(actions.childNodes.length)media.append(actions);const slack=projectLinks(p).filter(isSlackThread);if(slack.length){const wrap=e('div','slack-links');for(const link of slack){const a=anchorFor(link,'💬 Slack thread');a.classList.add('slack-link');wrap.append(a)}media.append(wrap)}const extra=usableFrames(p);media.append(e('h3','filmstrip-title','Additional footage frames'));if(extra.length){const strip=e('div','filmstrip');strip.tabIndex=0;strip.setAttribute('aria-label','Additional footage frames');if(safeImg(p.thumbnail)){const first=e('button','frame-choice');first.type='button';const im=e('img');im.src=p.thumbnail;im.alt='Main reference';im.referrerPolicy='no-referrer';first.append(im,e('span','','Main reference'));first.onclick=()=>show(p.thumbnail,p.thumbLabel||'Reference frame');strip.append(first)}for(const f of extra){const cell=e('button','frame-choice');cell.type='button';const im=e('img');im.src=f.url;im.referrerPolicy='no-referrer';im.alt=f.caption||'Additional reference frame';cell.append(im,e('span','',[f.timecode,f.caption].filter(Boolean).join(' · ')||'Additional reference frame'));cell.onclick=()=>show(f.url,[f.timecode,f.caption].filter(Boolean).join(' · ')||'Additional reference frame');strip.append(cell)}media.append(strip)}else media.append(e('p','note','No additional frames yet.'));return media}
+function detailMedia(p,folder){const media=e('section','detail-media');const hero=e('div','detail-hero'),cap=e('div','detail-caption');const show=(url,label)=>{hero.replaceChildren();hero.classList.remove('has-frame');hero.append(titleSlate(p));const text=e('span','detail-frame-fallback','TITLE CARD · NO VERIFIED FRAME');if(safeImg(url)){const im=e('img');im.alt=p.title+' reference';im.referrerPolicy='no-referrer';im.onload=()=>{text.hidden=true;hero.classList.add('has-frame')};im.onerror=()=>{im.remove();text.hidden=false;hero.classList.remove('has-frame')};im.src=url;hero.append(im)}hero.append(text);cap.textContent=label||'Title card — no verified footage frame'};show(p.thumbnail,p.thumbnail?(p.thumbLabel||'Reference frame'):'Title card — no verified footage frame');media.append(hero,cap);const actions=quickLinks(p,folder);if(actions.childNodes.length)media.append(actions);const slack=projectLinks(p).filter(isSlackThread);if(slack.length){const wrap=e('div','slack-links');for(const link of slack){const a=anchorFor(link,'💬 Slack thread');a.classList.add('slack-link');wrap.append(a)}media.append(wrap)}const extra=usableFrames(p);media.append(e('h3','filmstrip-title','Additional footage frames'));if(extra.length){const strip=e('div','filmstrip');strip.tabIndex=0;strip.setAttribute('aria-label','Additional footage frames');if(safeImg(p.thumbnail)){const first=e('button','frame-choice');first.type='button';const im=e('img');im.src=p.thumbnail;im.alt='Main reference';im.referrerPolicy='no-referrer';first.append(im,e('span','','Main reference'));first.onclick=()=>show(p.thumbnail,p.thumbLabel||'Reference frame');strip.append(first)}for(const f of extra){const cell=e('button','frame-choice');cell.type='button';const im=e('img');im.src=f.url;im.referrerPolicy='no-referrer';im.alt=f.caption||'Additional reference frame';cell.append(im,e('span','',[f.timecode,f.caption].filter(Boolean).join(' · ')||'Additional reference frame'));cell.onclick=()=>show(f.url,[f.timecode,f.caption].filter(Boolean).join(' · ')||'Additional reference frame');strip.append(cell)}media.append(strip)}else media.append(e('p','note','No additional frames yet.'));return media}
 const PROJECT_ICONS={'Original films':'🎬','Series & interviews':'🎙️','Studio & social':'📱','Promos & recaps':'🎞️','Explainers':'🧠','Script bank':'✍️'};
 function projectIcon(p){return p.seriesIcon||(p.channel==='mc'&&p.area==='hub'?'🧩':p.channel==='mc'&&p.area==='awards'?'🏆':p.channel==='mc'&&p.area==='events'?'🎪':PROJECT_ICONS[p.category]||'🎬')}
 function card(p,inSeries=false){
@@ -160,7 +186,7 @@ function card(p,inSeries=false){
  const mediaLinks=projectLinks(p);const watch=preferredLink(mediaLinks,'review')||preferredLink(mediaLinks.filter(l=>/(youtu\.be\/|youtube\.com\/watch\?|youtube\.com\/shorts\/|vimeo\.com\/\d|\.mp4(?:$|\?))/i.test(l.url)),'published')||preferredLink(mediaLinks,'footage');const th=watch?e('a','thumb thumb-action'):e('button','thumb thumb-action');if(watch){th.href=safeURL(watch.url);th.target='_blank';th.rel='noopener noreferrer';th.setAttribute('aria-label',(LINK_TEXT[watch.kind]||'Watch video')+' · '+p.title)}else{th.type='button';th.setAttribute('aria-label','Open project details for '+p.title);th.onclick=()=>detail(p)}th.dataset.art=p.category==='Original films'?'original':p.category==='Studio & social'?'studio':'post';
  th.append(titleSlate(p));th.dataset.representation='title-card';if(safeImg(p.thumbnail)){const im=e('img');im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.alt=p.title+' reference';im.onerror=()=>{im.remove();lab.textContent='TITLE CARD · FRAME UNAVAILABLE';th.classList.remove('has-frame');th.dataset.representation='title-card'};im.onload=()=>{th.classList.add('has-frame');th.dataset.representation='image'};im.src=p.thumbnail;th.append(im)}
  const lab=e('span','thumb-label',safeImg(p.thumbnail)?(p.thumbLabel||'REFERENCE'):'TITLE CARD · NO VERIFIED FRAME');th.append(lab,e('span','status',(STATUS_ICON[p.status]||STATUS_ICON.Concept)+' '+(p.status||'Concept')));if(watch)th.append(e('span','thumb-play','▶'));
- const bd=e('div','cardbody');const title=e('h3'),titleBtn=e('button','title-button');const symbol=e('span','project-glyph',projectIcon(p));symbol.setAttribute('aria-hidden','true');titleBtn.append(symbol,document.createTextNode(p.title));titleBtn.type='button';titleBtn.setAttribute('aria-label','Open '+p.title);titleBtn.onclick=()=>detail(p);title.append(titleBtn);bd.append(e('div','cat',p.category),title);if(inSeries)bd.append(e('p','release-label'+(p.releaseTentative?' tentative':''),releaseLabel(p)));const tags=e('div','platform-tags');for(const s of String(p.platforms||'').split(',').map(x=>x.trim()).filter(Boolean))tags.append(e('span','platform-tag',s));if(tags.childNodes.length)bd.append(tags);bd.append(e('p','next',p.next||'Next action not specified'));
+ const bd=e('div','cardbody');const title=e('h3'),titleBtn=e('button','title-button');const symbol=e('span','project-glyph',projectIcon(p));symbol.setAttribute('aria-hidden','true');titleBtn.append(symbol,document.createTextNode(p.title));titleBtn.dataset.projectId=p.id;titleBtn.type='button';titleBtn.setAttribute('aria-label','Open '+p.title);titleBtn.onclick=()=>detail(p);title.append(titleBtn);bd.append(e('div','cat',p.category),title);if(inSeries)bd.append(e('p','release-label'+(p.releaseTentative?' tentative':''),releaseLabel(p)));const tags=e('div','platform-tags');for(const s of String(p.platforms||'').split(',').map(x=>x.trim()).filter(Boolean))tags.append(e('span','platform-tag',s));if(tags.childNodes.length)bd.append(tags);bd.append(e('p','next',p.next||'Next action not specified'));
  const b=e('div','bar');b.setAttribute('role','progressbar');b.setAttribute('aria-label','Production gates complete');b.setAttribute('aria-valuenow',String(frac(p)));b.setAttribute('aria-valuemin','0');b.setAttribute('aria-valuemax','100');const i=e('i');i.style.width=frac(p)+'%';b.append(i);bd.append(b);const r=e('div','readiness');r.append(e('span','',`${(p.gates||[]).filter(Boolean).length}/9 gates`),e('span','badge',frac(p)+'%'));bd.append(r,e('div','meta',p.updated?'Evidence · '+p.updated:'No dated evidence'));const quick=quickLinks(p);if(quick.childNodes.length)bd.append(quick);a.append(th,bd);return a;
 }
 function field(label,kind,value){const l=e('label','field',label);let x=e(kind==='area'?'textarea':'input');if(kind!=='area')x.type=kind;x.value=value??'';l.append(x);return [l,x]}
@@ -180,14 +206,36 @@ function decisionSummary(p){
  row.append(when,document.createTextNode(' · '),what);return row;
 }
 function detail(p){
- detailReturnFocus=document.activeElement;const body=$('detailbody');const heading=e('h2','');const glyph=e('span','project-glyph',projectIcon(p));glyph.setAttribute('aria-hidden','true');heading.append(glyph,document.createTextNode(p.title||'New project'));heading.id='detail-title';body.replaceChildren(e('p','eyebrow',p.category||'PROJECT'),heading,decisionSummary(p),detailMedia(p));const settings=e('section','project-settings');const editButton=e('button','edit-toggle','✏️ Edit project');editButton.type='button';const edit=e('div','project-settings-fields');edit.id='project-editor';edit.hidden=!!p.id;editButton.setAttribute('aria-controls',edit.id);editButton.setAttribute('aria-expanded',String(!edit.hidden));editButton.onclick=()=>{edit.hidden=!edit.hidden;editButton.setAttribute('aria-expanded',String(!edit.hidden));editButton.textContent=edit.hidden?'✏️ Edit project':'Hide edit fields';if(!edit.hidden)edit.querySelector('input')?.focus()};if(!edit.hidden)editButton.textContent='Hide edit fields';settings.append(editButton,edit);body.append(settings);
+ detailReturnFocus=document.activeElement;const body=$('detailbody');const heading=e('h2','');const glyph=e('span','project-glyph',projectIcon(p));glyph.setAttribute('aria-hidden','true');heading.append(glyph,document.createTextNode(p.title||'New project'));heading.id='detail-title';const folder=videoFolder(p,projectLinks(p));
+ const folderAction=folder?anchorFor(folder,'📁 Latest videos · Google Drive'):e('button','','+ Add Google Drive folder');
+ folderAction.classList.add('video-folder');
+ body.replaceChildren(e('p','eyebrow',p.category||'PROJECT'),heading,decisionSummary(p),folderAction,detailMedia(p,folder));
+ const settings=e('section','project-settings');const editButton=e('button','edit-toggle','✏️ Edit project');editButton.type='button';const edit=e('div','project-settings-fields');edit.id='project-editor';edit.hidden=!!p.id;editButton.setAttribute('aria-controls',edit.id);editButton.setAttribute('aria-expanded',String(!edit.hidden));editButton.onclick=()=>{edit.hidden=!edit.hidden;editButton.setAttribute('aria-expanded',String(!edit.hidden));editButton.textContent=edit.hidden?'✏️ Edit project':'Hide edit fields';if(!edit.hidden)edit.querySelector('input')?.focus()};if(!edit.hidden)editButton.textContent='Hide edit fields';settings.append(editButton,edit);body.append(settings);
  const [tl,t]=field('Title','text',p.title),[nl,n]=field('Next action / blocker','area',p.next),[ev,v]=field('Evidence / notes','area',p.notes),[dt,d]=field('Evidence date','date',p.updated),[pub,pu]=field('Published URL','url',p.publishedUrl),[thumb,tu]=field('Thumbnail URL (optional)','text',p.thumbnail?.startsWith('https:')?p.thumbnail:'');
+ const [folderField,folderInput]=field('Latest videos · Google Drive folder URL','url',driveFolderURL(p.driveFolderUrl)||'');
+ folderInput.placeholder=folder?.url||'https://drive.google.com/drive/folders/…';
+ folderInput.oninput=()=>folderInput.setCustomValidity('');
+ if(!folder)folderAction.onclick=()=>{
+  if(edit.hidden)editButton.click();
+  folderInput.focus();
+  folderInput.scrollIntoView({block:'center'});
+ };
  const sc=e('select');for(const s of STATUSES){const o=e('option','',s);o.value=s;o.selected=p.status===s;sc.append(o)}const cc=e('select');for(const s of cats.slice(1,-1)){const o=e('option','',s);o.value=s;o.selected=p.category===s;cc.append(o)}
- const row=e('div','formrow');row.append(sc,cc);const bc=e('select');for(const b of BRANDS){const o=e('option','',b.name);o.value=b.id;o.selected=brandOf(p).id===b.id;bc.append(o)}const bl=e('label','field','Publishing channel / brand');bl.append(bc);const [pl,pt]=field('Target platforms (comma-separated; planned, not published)','text',p.platforms);const ac=e('select');for(const ar of MC_AREAS){const o=e('option','',ar.name);o.value=ar.id;o.selected=areaOf(p).id===ar.id;ac.append(o)}const al=e('label','field','Machine Cinema area');al.append(ac);al.hidden=bc.value!=='mc';bc.onchange=()=>{al.hidden=bc.value!=='mc'};const [sl,si]=field('Series / program (optional)','text',p.series);const [sil,sii]=field('Series icon (optional emoji)','text',p.seriesIcon);sii.maxLength=12;const [rd,ri]=field('Planned release date (optional)','date',p.releaseDate);const [ol,oi]=field('Release order (optional tie-break)','number',p.releaseOrder);oi.min=1;oi.step=1;const tc=e('input');tc.type='checkbox';tc.checked=!!p.releaseTentative;const tent=e('label','gate');tent.append(tc,e('span','','Tentative / pending release confirmation'));edit.append(tl,row,bl,al,sl,sil,rd,ol,tent,pl,nl,ev,dt);
+ const row=e('div','formrow');row.append(sc,cc);const bc=e('select');for(const b of BRANDS){const o=e('option','',b.name);o.value=b.id;o.selected=brandOf(p).id===b.id;bc.append(o)}const bl=e('label','field','Publishing channel / brand');bl.append(bc);const [pl,pt]=field('Target platforms (comma-separated; planned, not published)','text',p.platforms);const ac=e('select');for(const ar of MC_AREAS){const o=e('option','',ar.name);o.value=ar.id;o.selected=areaOf(p).id===ar.id;ac.append(o)}const al=e('label','field','Machine Cinema area');al.append(ac);al.hidden=bc.value!=='mc';bc.onchange=()=>{al.hidden=bc.value!=='mc'};const [sl,si]=field('Series / program (optional)','text',p.series);const [sil,sii]=field('Series icon (optional emoji)','text',p.seriesIcon);sii.maxLength=12;const [rd,ri]=field('Planned release date (optional)','date',p.releaseDate);const [ol,oi]=field('Release order (optional tie-break)','number',p.releaseOrder);oi.min=1;oi.step=1;const tc=e('input');tc.type='checkbox';tc.checked=!!p.releaseTentative;const tent=e('label','gate');tent.append(tc,e('span','','Tentative / pending release confirmation'));edit.append(tl,folderField,row,bl,al,sl,sil,rd,ol,tent,pl,nl,ev,dt);
  const gs=e('div','gates');const checks=GATES.map((s,i)=>{let l=e('label','gate'),c=e('input');c.type='checkbox';c.checked=!!p.gates?.[i];l.append(c,e('span','',s));gs.append(l);return c});edit.append(e('h3','','Publication gates'),gs);
  const links=e('div','links');for(const link of p.links||[]){const u=safeURL(link.url);if(u){const a=e('a','',link.label||'Source');a.href=u;a.target='_blank';a.rel='noopener noreferrer';links.append(a)}}edit.append(e('h3','','Source / latest review'),links,pub,thumb);
  edit.append(e('h3','','Post-release results'),e('p','note','Leave unknown metrics blank. Report dates and platform are editable.'));
- const mx=e('div','metrics'), metrics={};for(const [k,label,typ] of [['platform','Platform','text'],['asOf','Metrics date','date'],['views','Views','number'],['watchHours','Watch hours','number'],['likes','Likes','number'],['comments','Comments','number'],['shares','Shares','number'],['retention','Avg % watched','number']]){const [l,x]=field(label,typ,p.metrics?.[k]);mx.append(l);metrics[k]=x}edit.append(mx);const b=e('button','primary','Save project');b.onclick=()=>{if(!t.value.trim())return;const latest=projects.find(x=>x.id===p.id)||p;let np={...latest,title:t.value.trim(),category:cc.value,channel:bc.value,area:ac.value,series:si.value.trim(),seriesIcon:sii.value.trim().slice(0,12),releaseDate:ri.value,releaseOrder:oi.value?Number(oi.value):null,releaseTentative:tc.checked,platforms:pt.value,status:sc.value,next:n.value,notes:v.value,updated:d.value,publishedUrl:pu.value,thumbnail:tu.value===(p.thumbnail?.startsWith('https:')?p.thumbnail:'')?latest.thumbnail:(tu.value||latest.thumbnail),gates:checks.map(c=>c.checked),metrics:Object.fromEntries(Object.entries(metrics).map(([k,x])=>[k,x.value]))};if(!np.id)np.id=crypto.randomUUID();if(projects.some(x=>x.id===np.id))projects=projects.map(x=>x.id===np.id?np:x);else projects.push(np);save();$('detail').close()};edit.append(b);$('detail').showModal();$('detail').scrollTop=0;$('detail-close').focus({preventScroll:true});
+ const mx=e('div','metrics'), metrics={};for(const [k,label,typ] of [['platform','Platform','text'],['asOf','Metrics date','date'],['views','Views','number'],['watchHours','Watch hours','number'],['likes','Likes','number'],['comments','Comments','number'],['shares','Shares','number'],['retention','Avg % watched','number']]){const [l,x]=field(label,typ,p.metrics?.[k]);mx.append(l);metrics[k]=x}edit.append(mx);const b=e('button','primary','Save project');b.onclick=()=>{if(!t.value.trim())return;
+ const folderValue=folderInput.value.trim();
+ if(folderValue&&!driveFolderURL(folderValue)){
+  folderInput.setCustomValidity('Paste a Google Drive folder link, such as https://drive.google.com/drive/folders/…');
+  folderInput.reportValidity();
+  return;
+ }
+ const latest=projects.find(x=>x.id===p.id)||p;let np={...latest,title:t.value.trim(),category:cc.value,channel:bc.value,area:ac.value,series:si.value.trim(),seriesIcon:sii.value.trim().slice(0,12),releaseDate:ri.value,releaseOrder:oi.value?Number(oi.value):null,releaseTentative:tc.checked,platforms:pt.value,status:sc.value,next:n.value,notes:v.value,updated:d.value,publishedUrl:pu.value,thumbnail:tu.value===(p.thumbnail?.startsWith('https:')?p.thumbnail:'')?latest.thumbnail:(tu.value||latest.thumbnail),gates:checks.map(c=>c.checked),metrics:Object.fromEntries(Object.entries(metrics).map(([k,x])=>[k,x.value]))};
+ if(folderValue)np.driveFolderUrl=driveFolderURL(folderValue);
+ else delete np.driveFolderUrl;
+ if(!np.id)np.id=crypto.randomUUID();if(projects.some(x=>x.id===np.id))projects=projects.map(x=>x.id===np.id?np:x);else projects.push(np);save();$('detail').close()};edit.append(b);$('detail').showModal();$('detail').scrollTop=0;$('detail-close').focus({preventScroll:true});
 }
 $('stage-filter').replaceChildren(...['All stages',...STATUSES].map(s=>{const o=e('option','',s);o.value=s;return o}));$('stage-filter').onchange=x=>{stageFilter=x.target.value;render()};$('search').oninput=x=>{q=x.target.value.toLowerCase();render()};$('sort').onchange=x=>{sort=x.target.value;render()};
 $('new').onclick=()=>detail({category:'Original films',status:'Concept',channel:brandFilter==='all'?'unassigned':brandFilter,area:areaFilter==='all'?'unassigned':areaFilter,gates:Array(9).fill(false)});
@@ -195,3 +243,84 @@ $('export').onclick=()=>{const a=e('a');a.href=URL.createObjectURL(new Blob([JSO
 $('import').onclick=()=>$('importdialog').showModal();$('localfile').onchange=async()=>{const input=$('localfile'),file=input.files?.[0];if(!file)return;try{if(file.size>5000000)throw Error('JSON file exceeds 5 MB; split into smaller batches');const content=await file.text();JSON.parse(content);$('paste').value=content;$('importstatus').textContent='Loaded locally: '+file.name+' · '+Math.round(file.size/1024)+' KB. Click Import to save in this browser.'}catch(err){$('importstatus').textContent='Could not load JSON: '+err.message}finally{input.value=''}};$('confirmimport').onclick=()=>{try{const o=JSON.parse($('paste').value);if(o&&Array.isArray(o.channelAssignments)){const rows=o.channelAssignments;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!BRANDS.some(b=>b.id===r.channel)||(r.platforms!==undefined&&typeof r.platforms!=='string')||(r.area!==undefined&&!MC_AREAS.some(a=>a.id===r.area))||(r.series!==undefined&&(typeof r.series!=='string'||r.series.length>120))||(r.seriesIcon!==undefined&&(typeof r.seriesIcon!=='string'||r.seriesIcon.length>12))||(r.releaseDate!==undefined&&(typeof r.releaseDate!=='string'||(r.releaseDate!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(r.releaseDate))))||(r.releaseOrder!==undefined&&r.releaseOrder!==null&&(!Number.isInteger(r.releaseOrder)||r.releaseOrder<1))||(r.releaseTentative!==undefined&&typeof r.releaseTentative!=='boolean')))throw Error('Invalid channel assignments');const m=new Map(rows.map(r=>[r.id,r]));projects=projects.map(p=>{const r=m.get(p.id);return r?{...p,channel:r.channel,...(r.area===undefined?{}:{area:r.area}),...(r.series===undefined?{}:{series:r.series}),...(r.seriesIcon===undefined?{}:{seriesIcon:r.seriesIcon}),...(r.releaseDate===undefined?{}:{releaseDate:r.releaseDate}),...(r.releaseOrder===undefined?{}:{releaseOrder:r.releaseOrder}),...(r.releaseTentative===undefined?{}:{releaseTentative:r.releaseTentative}),...(r.platforms===undefined?{}:{platforms:r.platforms})}:p});save();$('importstatus').textContent='Updated '+rows.length+' channel assignments';$('importdialog').close();return}if(o&&Array.isArray(o.frames)){const rows=o.frames;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!Array.isArray(r.frames)||r.frames.length>12||r.frames.some(f=>!f||!safeImg(f.url)||f.url.length>250000||(f.caption!==undefined&&(typeof f.caption!=='string'||f.caption.length>240))||(f.timecode!==undefined&&(typeof f.timecode!=='string'||f.timecode.length>32)))))throw Error('Invalid additional frame records');const m=new Map(rows.map(r=>[r.id,r.frames]));const next=projects.map(p=>{const batch=m.get(p.id);if(!batch)return p;const f=new Map((Array.isArray(p.frames)?p.frames:[]).map(x=>[x.url,x]));for(const x of batch)if(x.url!==p.thumbnail)f.set(x.url,x);if(f.size>12)throw Error('Maximum 12 distinct additional frames per project');return {...p,frames:[...f.values()]}});localStorage.setItem(KEY,JSON.stringify(next));projects=next;render();$('importstatus').textContent='Updated '+rows.length+' filmstrips';$('importdialog').close();return}if(o&&Array.isArray(o.linkAssignments)){const rows=o.linkAssignments;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!Array.isArray(r.links)||r.links.length>30||r.links.some(l=>!l||typeof l.label!=='string'||l.label.length>160||!safeURL(l.url)||(l.kind!==undefined&&!['review','footage','folder','reference','published'].includes(l.kind)))))throw Error('Invalid link assignment records');const m=new Map(rows.map(r=>[r.id,r.links]));const next=projects.map(p=>{const batch=m.get(p.id);if(!batch)return p;const map=new Map((Array.isArray(p.links)?p.links:[]).map(l=>[safeURL(l.url),l]));for(const l of batch)map.set(safeURL(l.url),l);return {...p,links:[...map.values()]}});localStorage.setItem(KEY,JSON.stringify(next));projects=next;render();$('importstatus').textContent='Updated '+rows.length+' project links';$('importdialog').close();return}if(o&&Array.isArray(o.thumbnails)){const rows=o.thumbnails;if(rows.some(r=>!r||typeof r.id!=='string'||!projects.some(p=>p.id===r.id)||!safeImg(r.thumbnail)||r.thumbnail.length>250000||(r.thumbLabel!==undefined&&(typeof r.thumbLabel!=='string'||r.thumbLabel.length>120))))throw Error('Invalid thumbnail records');const m=new Map(rows.map(r=>[r.id,r]));const next=projects.map(p=>{const r=m.get(p.id);return r?{...p,thumbnail:r.thumbnail,...(r.thumbLabel===undefined?{}:{thumbLabel:r.thumbLabel})}:p});localStorage.setItem(KEY,JSON.stringify(next));projects=next;render();$('importstatus').textContent='Updated '+rows.length+' thumbnails';$('importdialog').close();return}const rows=Array.isArray(o)?o:o.projects;if(!Array.isArray(rows)||rows.some(p=>!p.id||typeof p.id!=='string'||!p.title||typeof p.title!=='string'||(p.gates&&!Array.isArray(p.gates))||!cats.includes(p.category)||!STATUSES.includes(p.status)))throw Error('Invalid project records');const m=new Map(projects.map(p=>[p.id,p]));for(const p of rows)m.set(p.id,{...m.get(p.id),...p,gates:Array.from({length:9},(_,i)=>!!p.gates?.[i])});projects=[...m.values()];save();$('importstatus').textContent='Imported '+rows.length+' projects';$('importdialog').close()}catch(err){$('importstatus').textContent='Could not import: '+err.message}};
 if(typeof window!=='undefined')window.addEventListener('storage',event=>{if(event.key!==KEY||!event.newValue)return;try{const fresh=JSON.parse(event.newValue);if(Array.isArray(fresh)){projects=fresh;render()}}catch{}});
 render();
+
+// A desk link can suggest a move without putting private slate data in the deployment.
+// The fragment stays in this browser. Only the explicit move button changes a project.
+function offerSeriesMove(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const search=params.get('move')?.trim(),requested=params.get('series')?.trim();
+ if(!search||!requested||search.length>120||requested.length>120)return;
+ if(document.querySelector('dialog[open]'))return;
+ const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const words=normalize(search).split(' ');
+ const key=normalize(requested).replaceAll(' ','');
+ if(!key||!words[0])return;
+ const matches=projects.filter(p=>{
+  const title=normalize(p.title).split(' ');
+  return words.every(word=>title.includes(word));
+ });
+ const destination=projects.find(p=>p.channel==='mc'&&p.area==='shows'&&normalize(seriesName(p)).replaceAll(' ','')===key);
+ const series=destination?seriesName(destination):requested;
+ const modal=e('dialog','series-move');
+ modal.setAttribute('aria-labelledby','move-title');
+ const heading=e('h2','',series);
+ heading.id='move-title';
+ modal.append(e('p','eyebrow','Machine Cinema / Shows & Series'),heading);
+ const cancel=e('button','',matches.length?'Cancel':'Close');
+ cancel.onclick=()=>modal.close();
+ modal.onclose=()=>{
+  modal.remove();
+  history.replaceState(null,'',location.pathname+location.search);
+ };
+ const choices=e('div');
+ if(!projects.length){
+  modal.append(e('p','','Open this link in the browser where you saved your EditingBay projects.'));
+ }else if(!matches.length){
+  const label=e('label','field','No title matches “'+search+'”. Choose a project to move.');
+  const select=e('select');
+  select.append(new Option('Select project…',''));
+  projects.forEach((p,i)=>select.append(new Option(p.title,String(i))));
+  select.onchange=()=>{
+   choices.replaceChildren();
+   if(select.value!=='')addChoice(projects[Number(select.value)]);
+  };
+  label.append(select);
+  modal.append(label);
+ }
+ function addChoice(p){
+  const row=e('div','move-choice');
+  row.append(e('strong','',p.title),e('p','', [brandOf(p).name,seriesName(p),p.status].filter(Boolean).join(' · ')));
+  const already=p.channel==='mc'&&p.area==='shows'&&seriesKey(p)===series.toLowerCase();
+  const move=e('button','primary',already?'Show in '+series:'Move to '+series);
+  move.onclick=()=>{
+   if(!projects.includes(p)){
+    row.replaceChildren(e('p','','This slate changed. Reload before moving this project.'));
+    return;
+   }
+   if(!already){
+    const moved={...p,channel:'mc',area:'shows',series,seriesIcon:destination?.seriesIcon||''};
+    const next=projects.map(item=>item===p?moved:item);
+    try{localStorage.setItem(KEY,JSON.stringify(next))}catch{
+     row.append(e('p','','Could not save the move. Check browser storage and try again.'));
+     return;
+    }
+    projects=next;
+   }
+   modal.close();
+   brandFilter='mc';areaFilter='shows';filter='All';stageFilter='All stages';q='';
+   $('search').value='';$('stage-filter').value=stageFilter;
+   collapsedSeries.delete('mc|'+series.toLowerCase());
+   render();
+   const cardButton=[...$('grid').querySelectorAll('.series-group .title-button')].find(btn=>btn.dataset.projectId===p.id);
+   cardButton?.focus({preventScroll:true});
+   cardButton?.closest('.card').scrollIntoView({block:'center'});
+  };
+  row.append(move);choices.append(row);
+ }
+ matches.forEach(addChoice);
+ modal.append(choices,cancel);
+ document.body.append(modal);
+ modal.showModal();
+}
+window.addEventListener('hashchange',offerSeriesMove);
+offerSeriesMove();
