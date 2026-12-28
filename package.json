@@ -1,0 +1,17 @@
+{
+  "name": "editingbay",
+  "private": true,
+  "scripts": {
+    "build": "node src/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build:test": "node src/build.mjs --test-client"
+  },
+  "dependencies": {
+    "@supabase/auth-js": "2.121.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "esbuild": "0.28.2"
+  },
+  "type": "module"
+}

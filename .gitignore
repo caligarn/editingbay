@@ -1,0 +1,4 @@
+node_modules/
+supabase/.temp/
+.env*
+public/desk/auth.js

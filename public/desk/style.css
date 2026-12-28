@@ -67,3 +67,20 @@ a.video-folder{border:1px solid #476957;background:#172b26;color:#b4ebd0}
 .series-move>.show-more{display:block;font-size:12px;margin:0 0 18px}
 .move-error{color:#ffb3a9}
 .move-error:empty{display:none}
+
+.sync-line,.cloud-top,#cloud-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sync-line .date{margin-left:auto}
+#cloud-button{padding:6px 10px;font-size:12px;background:#19212c;border-color:#415166}
+#cloud-button[data-active=true]{background:#172b26;border-color:#476957;color:#b4ebd0}
+#sync-status{font-size:12px;color:#abb7c9}
+#sync-status[data-error=true],#cloud-error{color:#ffb3a9}
+#cloud-error:empty,#cloud-actions:empty{display:none}
+#cloud-dialog{width:min(460px,94vw);overflow-wrap:anywhere}
+.cloud-top{justify-content:space-between}
+.cloud-top h2{margin:0}
+#cloud-dialog p{line-height:1.5;color:#bac5d3}
+#cloud-dialog #cloud-error{color:#ffb3a9}
+#cloud-actions{margin-top:14px}
+#cloud-dialog button{font-size:14px}
+#cloud-dialog[aria-busy=true]{cursor:progress}
+@media(max-width:650px){#cloud-dialog{padding:16px}.sync-line{gap:6px}#sync-status{max-width:42%}}
