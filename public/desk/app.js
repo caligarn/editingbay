@@ -165,7 +165,7 @@ function workspaceDialog(existing){
  const [nameLabel,name]=field('Workspace name','text',existing?.name||'');name.maxLength=80;
  if(existing)name.readOnly=true;
  const [folderLabel,folder]=field('Optional source folder · Google Drive','url','');folder.placeholder='https://drive.google.com/drive/folders/…';
- const [queueLabel,queueInput]=field('Queue titles · one per line (optional)','area','');queueInput.rows=9;queueInput.maxLength=20000;
+ const [queueLabel,queueInput]=field('Queue titles or tab-separated ID · title · status · review URL (optional)','area','');queueInput.rows=9;queueInput.maxLength=100000;
  queueInput.placeholder='Video 01\nVideo 02\nVideo 03';
  const [programLabel,program]=field('Optional program / series','text','');program.maxLength=120;
  const tip=e('p','note','Separate tabs stay out of All channels. Existing projects are never replaced. Titles and links stay in this browser; no upload.');
@@ -173,10 +173,11 @@ function workspaceDialog(existing){
  const cancel=e('button','','Cancel');cancel.type='button';cancel.onclick=()=>modal.close();
  const submit=e('button','primary',existing?'Add queue':'Create workspace');submit.type='button';
  submit.onclick=()=>{
-  const label=name.value.trim(),source=folder.value.trim(),titles=[...new Set(queueInput.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+  const label=name.value.trim(),source=folder.value.trim(),lines=queueInput.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const rows=lines.map(line=>{const cols=line.split('\t').map(x=>x.trim());return cols.length===1?{title:cols[0]}:{externalId:cols[0],title:cols[1],state:cols[2]||'',reviewUrl:cols[3]||'',invalid:cols.length>4}});
   if(!label||label.length>80){error.textContent='Enter a workspace name (1–80 characters).';return}
   if(source&&!driveFolderURL(source)){error.textContent='Enter a valid Google Drive folder link.';return}
-  if(titles.length>100||titles.some(t=>t.length>180)){error.textContent='Use up to 100 titles, no longer than 180 characters each.';return}
+  if(rows.length>100||rows.some(r=>r.invalid||!r.title||r.title.length>180||(r.externalId!==undefined&&!/^[a-zA-Z0-9_.-]{1,80}$/.test(r.externalId))||(r.state&&!['Production','Review'].includes(r.state))||(r.reviewUrl&&!safeURL(r.reviewUrl)))){error.textContent='Use up to 100 valid titles or ID, title, Production/Review, and optional HTTPS review link.';return}
   const latestWorkspaces=readWorkspaces();let latestProjects;
   try{latestProjects=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(latestProjects))throw Error()}catch{error.textContent='Could not read the current slate. Reload and try again.';return}
   const match=latestWorkspaces.find(w=>w.name.toLowerCase()===label.toLowerCase());
@@ -184,22 +185,38 @@ function workspaceDialog(existing){
   if(existing&&(!match||match.id!==existing.id)){error.textContent='This workspace changed. Reload and try again.';return}
   const id=existing?.id||('ws-'+crypto.randomUUID());
   const nextWorkspaces=existing?latestWorkspaces:[...latestWorkspaces,{id,name:label}];
-  const known=new Set(latestProjects.filter(p=>p.channel===id).map(p=>String(p.title||'').trim().toLowerCase()));
   const date=new Date().toISOString().slice(0,10),series=program.value.trim();
-  const additional=titles.filter(t=>!known.has(t.toLowerCase())&&known.add(t.toLowerCase())).map((title,i)=>({
-   id:crypto.randomUUID(),title,channel:id,category:'Promos & recaps',status:'Production',
-   area:'unassigned',next:'Edit and verify review cut',series,releaseOrder:i+1,priority:10,
-   updated:date,gates:Array(9).fill(false),...(source?{driveFolderUrl:driveFolderURL(source),links:[{label:'Source archive',url:driveFolderURL(source),kind:'folder'}]}:{})
-  }));
+  const known=latestProjects.filter(p=>p.channel===id);
+  const updates=new Map(),additional=[];
+  const indexed=new Set();
+  for(const [i,r] of rows.entries()){
+   const identity=r.externalId?'id:'+r.externalId:'title:'+r.title.toLowerCase();
+   if(indexed.has(identity))continue;indexed.add(identity);
+   const prev=(r.externalId?known.find(p=>p.externalId===r.externalId):null)||known.find(p=>(!r.externalId||!p.externalId)&&String(p.title||'').trim().toLowerCase()===r.title.toLowerCase())||additional.find(p=>(r.externalId&&p.externalId===r.externalId)||((!r.externalId||!p.externalId)&&String(p.title||'').trim().toLowerCase()===r.title.toLowerCase()));
+   if(prev){
+    // Only attach explicit new evidence. Never reset edits, approvals or release state.
+    if(updates.has(prev.id)||additional.includes(prev))continue;
+    const link=r.reviewUrl?{label:'Verified review cut',url:safeURL(r.reviewUrl),kind:'review'}:null;
+    const links=[...(Array.isArray(prev.links)?prev.links:[])];if(link&&!links.some(x=>safeURL(x.url)===link.url))links.push(link);
+    let next={...prev,...(r.externalId&&!prev.externalId?{externalId:r.externalId}:{}),...(link?{links}: {})};
+    if(r.state==='Review'&&link&&['Concept','Script','Production','Footage captured','Rough cut'].includes(prev.status))next={...next,status:'Review',...(!prev.next||prev.next==='Edit and verify review cut'?{next:'Review cut, feedback, and approve changes'}:{}),updated:date};
+    updates.set(prev.id,next);continue;
+   }
+   const state=r.state==='Review'&&r.reviewUrl?'Review':'Production';
+   const links=[];if(source)links.push({label:'Source archive',url:driveFolderURL(source),kind:'folder'});if(r.reviewUrl)links.push({label:'Verified review cut',url:safeURL(r.reviewUrl),kind:'review'});
+   additional.push({id:crypto.randomUUID(),title:r.title,channel:id,category:'Promos & recaps',status:state,
+    ...(r.externalId?{externalId:r.externalId}:{}),area:'unassigned',next:state==='Review'?'Review cut, feedback, and approve changes':'Edit and verify review cut',series,releaseOrder:i+1,priority:10,updated:date,gates:Array(9).fill(false),...(source?{driveFolderUrl:driveFolderURL(source)}:{}),...(links.length?{links}:{})});
+  }
+  const nextProjects=[...latestProjects.map(p=>updates.get(p.id)||p),...additional];
   const oldWorkspaces=localStorage.getItem(WORKSPACES_KEY);
   try{
    localStorage.setItem(WORKSPACES_KEY,JSON.stringify(nextWorkspaces));
-   localStorage.setItem(KEY,JSON.stringify([...latestProjects,...additional]));
+   localStorage.setItem(KEY,JSON.stringify(nextProjects));
   }catch{
    try{oldWorkspaces===null?localStorage.removeItem(WORKSPACES_KEY):localStorage.setItem(WORKSPACES_KEY,oldWorkspaces)}catch{}
    error.textContent='Could not save the workspace. Your earlier slate was preserved.';return;
   }
-  projects=[...latestProjects,...additional];customWorkspaces=readWorkspaces();BRANDS=[...BUILTIN_BRANDS,...customWorkspaces];
+  projects=nextProjects;customWorkspaces=readWorkspaces();BRANDS=[...BUILTIN_BRANDS,...customWorkspaces];
   brandFilter=id;areaFilter='all';filter='All';stageFilter='All stages';q='';$('search').value='';$('stage-filter').value=stageFilter;modal.close();render();
  };
  modal.append(heading,tip,nameLabel,folderLabel,programLabel,queueLabel,error,cancel,submit);
