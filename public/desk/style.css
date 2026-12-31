@@ -67,3 +67,11 @@ a.video-folder{border:1px solid #476957;background:#172b26;color:#b4ebd0}
 .series-move>.show-more{display:block;font-size:12px;margin:0 0 18px}
 .move-error{color:#ffb3a9}
 .move-error:empty{display:none}
+
+/* Owner-created workspace controls, with no project data in source. */
+#brandnav .workspace-create{border-style:dashed;color:var(--muted);background:transparent}
+#brandnav .workspace-create:hover,#brandnav .workspace-create:focus-visible{color:var(--accent)}
+.workspace-dialog{max-width:min(600px,95vw);width:600px}.workspace-dialog h2{margin:0 0 8px}
+.workspace-dialog textarea{min-height:120px}.workspace-dialog .primary{margin-left:8px}
+.workspace-dialog [role=alert]:empty{display:none}
+.workspace-batch{font-size:12px;padding:8px 11px}
